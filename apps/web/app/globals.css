@@ -97,7 +97,8 @@
     @apply bg-background font-sans text-foreground antialiased;
   }
 
-  a {
+  /* Links styled as buttons (<Button asChild>) carry data-slot and keep their own look. */
+  a:not([data-slot]) {
     @apply text-primary underline-offset-4 hover:underline;
   }
 
