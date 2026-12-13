@@ -1008,8 +1008,12 @@ def cmd_deps(issue):
 
 def new_orphan(path, branch, readme):
     """A worktree at `path` on a new, empty branch (no history shared with the code)."""
-    sh(["git", "worktree", "add", "--detach", path], cwd=ROOT)
-    sh(["git", "checkout", "-q", "--orphan", branch], cwd=path)
+    sh(["git", "branch", "-D", branch], cwd=ROOT, check=False)
+    r = subprocess.run(["git", "worktree", "add", "-q", "--orphan", "-b", branch, path], cwd=ROOT,
+                       text=True, capture_output=True)
+    if r.returncode != 0:  # git < 2.42: check out the base, then empty it
+        sh(["git", "worktree", "add", "--detach", "--no-checkout", path], cwd=ROOT)
+        sh(["git", "checkout", "-q", "--orphan", branch], cwd=path)
     sh(["git", "rm", "-rqf", "--ignore-unmatch", "."], cwd=path)
     for entry in os.listdir(path):
         if entry != ".git":
