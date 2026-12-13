@@ -79,6 +79,7 @@ round-<N>/checks.md         the gate's verdict; checks.log beside it
 round-<N>/review-<r>.md     one per routed reviewer
 decision.md                 APPROVE or ESCALATE
 resolve.md                  RESOLVED or BLOCKED, and whether reviewers must look again
+evidence/                   before-*.png, after-*.png, evidence.md: the builder's proof
 feedback-<k>.md             the user's feedback on an escalated job (you write these, see below)
 ```
 
@@ -155,12 +156,13 @@ for: round 1 builds `spec.md`; later rounds fix `round-<N-1>/checks.md` or the
 `round-<N-1>/review-*.md` files that say CHANGES; feedback rounds read the
 newest `feedback-<k>.md`. Then by `head -1 build.md`:
 - `STATUS: READY` -> `job advance <id> gate`, go to **gate**. If it refuses
-  (dirty tree, not pushed, no PR), resume the builder once with the refusal;
+  (dirty tree, not pushed, no PR, no before/after evidence), resume the builder
+  once with the refusal;
   if it refuses again, `job advance <id> needs-human`.
 - `STATUS: BLOCKED` -> `job advance <id> needs-human`.
 
 **gate:** `factory/bin/job gate <id>`. It prints `GATE: PASS` or `GATE: FAIL`.
-- PASS -> `job advance <id> review`, go to **review**.
+- PASS -> `job advance <id> review` (this also posts the evidence on the PR), go to **review**.
 - FAIL -> `job advance <id> build` (or `needs-human` if that refuses), and
   resume the builder: "The gate failed. Read round-<N-1>/checks.md and
   checks.log, fix the cause, push, update build.md." No reviewer runs on a failing build.

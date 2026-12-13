@@ -23,6 +23,11 @@ here. Then the full diff: `cd <worktree> && git diff <base>...HEAD`.
 - the diff is what the spec asked for and nothing more;
 - you would be comfortable if this merged without a human reading it.
 
+For a change users can see, or a bug fix, read `evidence/evidence.md` and
+look at the before/after pairs. You can't approve a change whose effect you
+haven't seen: if the evidence is missing, unclear, or doesn't show the
+acceptance criteria, escalate and say which screen is missing.
+
 **ESCALATE** when any of these hold, even if everything passed:
 - risk is `high`, or the change touches auth, payments, data deletion, or a
   migration on existing data;

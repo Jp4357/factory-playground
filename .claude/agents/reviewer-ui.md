@@ -37,6 +37,14 @@ give Read/Grep/Glob absolute paths under it. Bash is for reading: `git log`,
    output instead, and say in your review that it was not checked in a browser.
    That alone is never a reason for CHANGES.
 
+## Check the evidence
+
+`<job folder>/evidence/` holds the builder's before/after screenshots and
+`evidence.md` (they are also posted on the PR). Compare each pair: does
+"after" show what the spec asked for, and nothing else changed by accident?
+Then take your own screenshots: evidence a builder made can be staged; yours
+can't. If its screenshots don't match what you see, that's a finding.
+
 ## Look for
 
 - The change matches the spec's behaviour on screen, end to end.

@@ -242,6 +242,69 @@ class PipelineTest(unittest.TestCase):
         self.assertIn("job overlap", r.stderr)
 
 
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.r = Repo()
+        self.r.gh({"issues": [issue(1, "Search notes")], "prs": []})
+
+    def tearDown(self):
+        self.r.close()
+
+    def build_ready(self, surfaces="ui", kind="feature"):
+        jid = self.r.job("new", "1").stdout.strip()
+        self.r.write(jid, "intake.md", f"DECISION: ACCEPT\nRISK: low\nSURFACES: {surfaces}\nKIND: {kind}\nFILES: notes.txt\n")
+        self.r.job("route", jid)
+        self.r.job("advance", jid, "spec")
+        self.r.write(jid, "spec.md", "spec")
+        self.r.job("advance", jid, "build")
+        wt = os.path.join(self.r.root, ".claude", "worktrees", jid)
+        with open(os.path.join(wt, "notes.txt"), "a") as f:
+            f.write("two\n")
+        run(["git", "commit", "-qam", "change"], wt)
+        run(["git", "push", "-q", "-u", "origin", f"factory/{jid}"], wt)
+        self.r.write(jid, "build.md", "STATUS: READY\n")
+        return jid
+
+    def evidence(self, jid, files):
+        ed = os.path.join(self.r.root, "factory", "jobs", jid, "evidence")
+        os.makedirs(ed, exist_ok=True)
+        for name, data in files.items():
+            with open(os.path.join(ed, name), "wb") as f:
+                f.write(data)
+
+    def test_ui_change_needs_screenshots(self):
+        jid = self.build_ready("ui")
+        r = self.r.job("advance", jid, "gate", check=False)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("no before/after proof", r.stderr)
+        self.evidence(jid, {"evidence.md": b"## Before\nold list\n\n## After\nlist with search\n"})
+        r = self.r.job("advance", jid, "gate", check=False)
+        self.assertIn("before-*.png", r.stderr)
+        self.evidence(jid, {"before-list.png": b"\x89PNG", "after-list.png": b"\x89PNG"})
+        self.r.job("advance", jid, "gate")
+        self.r.job("gate", jid)
+        out = self.r.job("advance", jid, "review").stdout
+        self.assertIn("evidence published", out)
+        heads = run(["git", "ls-remote", "--heads", "origin", "factory-evidence"], self.r.root).stdout
+        self.assertIn("factory-evidence", heads)
+        tree = run(["git", "ls-tree", "-r", "--name-only", "FETCH_HEAD"], self.r.root, check=False)
+        run(["git", "fetch", "-q", "origin", "factory-evidence"], self.r.root)
+        tree = run(["git", "ls-tree", "-r", "--name-only", "FETCH_HEAD"], self.r.root).stdout
+        self.assertIn(f"{jid}/round-1/after-list.png", tree)
+        self.assertIn(f"{jid}/round-1/evidence.md", tree)
+
+    def test_bug_fix_needs_text_evidence(self):
+        jid = self.build_ready("none", "bug")
+        r = self.r.job("advance", jid, "gate", check=False)
+        self.assertIn("evidence/evidence.md", r.stderr)
+        self.evidence(jid, {"evidence.md": b"## Before\nGET /notes -> 500\n\n## After\nGET /notes -> 200 []\n"})
+        self.r.job("advance", jid, "gate")
+
+    def test_api_feature_needs_none(self):
+        jid = self.build_ready("none", "feature")
+        self.r.job("advance", jid, "gate")
+
+
 class StateTest(unittest.TestCase):
     def test_pull_push_roundtrip(self):
         r = Repo()

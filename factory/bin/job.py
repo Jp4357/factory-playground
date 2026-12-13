@@ -15,6 +15,8 @@ When it refuses a move it says why and exits 2. Never work around a refusal.
   job gate <id> [--merge]      run factory/checks.sh in the job's worktree -> round-N/checks.md
   job merge <id>               sync with base, gate again, merge the PR (or hand it to you)
   job feedback <id>            copy new `/factory ...` PR comments from maintainers into feedback-<k>.md
+  job evidence <id>            publish evidence/ (before/after proof) to the factory-evidence branch
+                               and post it on the PR (runs by itself when a job enters review)
   job deps <issue>             the issue's blockers and group, and whether it can start
   job state pull|push          cloud mode: keep factory/jobs/ on the `factory-state` branch
   job show <id> [field]        print job.json, or one field of it
@@ -38,6 +40,23 @@ import os
 import re
 import subprocess
 import sys
+
+
+# Text files are UTF-8 everywhere (Windows would otherwise use its legacy code page and
+# crash on the emoji in checks.md), and so is our output.
+import builtins as _builtins
+
+def open(file, mode="r", *args, **kwargs):  # noqa: A001
+    if "b" not in mode and not args and "encoding" not in kwargs:
+        kwargs["encoding"] = "utf-8"
+    return _builtins.open(file, mode, *args, **kwargs)
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 
 TRANSITIONS = {
     "intake": {"spec", "waiting", "needs-info", "rejected"},
@@ -745,6 +764,7 @@ def enter_gate(job, frm, d):
         status = first_line(os.path.join(d, "build.md")).upper()
         if not status.startswith("STATUS: READY"):
             raise Refuse(f"build.md first line is '{status or 'missing'}', not 'STATUS: READY'")
+        check_evidence(job, d)
     wt = ensure_worktree(job)
     dirty = sh(["git", "status", "--porcelain"], cwd=wt)
     if dirty:
@@ -766,6 +786,13 @@ def enter_review(job, frm, d):
     verdict = first_line(os.path.join(d, f"round-{job['round']}", "checks.md")).upper()
     if verdict != "GATE: PASS":
         raise Refuse(f"round-{job['round']}/checks.md says '{verdict or 'missing'}'; run `job gate` first")
+    if frm == "gate" and os.path.isdir(os.path.join(d, "evidence")) and job.get("evidence_round") != job["round"]:
+        save(job)
+        try:
+            cmd_evidence(job["id"])
+        except Refuse as e:  # proof exists (the gate checked); a failed upload shouldn't stop the review
+            print(f"warning: evidence not published: {e}", file=sys.stderr)
+        job.update({k: v for k, v in load(job["id"]).items() if k == "evidence_round"})
 
 
 def enter_approve(job, frm, d):
@@ -977,6 +1004,131 @@ def cmd_deps(issue):
     print(f"waits for {', '.join(f'#{w}' for w in waits)}" if waits else "can start")
 
 
+# ------------------------------------------------------------------ side branches
+
+def new_orphan(path, branch, readme):
+    """A worktree at `path` on a new, empty branch (no history shared with the code)."""
+    sh(["git", "worktree", "add", "--detach", path], cwd=ROOT)
+    sh(["git", "checkout", "-q", "--orphan", branch], cwd=path)
+    sh(["git", "rm", "-rqf", "--ignore-unmatch", "."], cwd=path)
+    for entry in os.listdir(path):
+        if entry != ".git":
+            sh(["rm", "-rf", os.path.join(path, entry)], check=False)
+    with open(os.path.join(path, "README.md"), "w") as f:
+        f.write(readme)
+
+
+def side_checkout(path, branch, readme):
+    """A worktree of `branch` at `path`, up to date with the remote, created if needed."""
+    on_remote = sh(["git", "ls-remote", "--heads", remote(), branch], cwd=ROOT, check=False)
+    if on_remote:
+        sh(["git", "fetch", "-q", remote(), f"+refs/heads/{branch}:refs/remotes/{remote()}/{branch}"], cwd=ROOT)
+    if os.path.exists(os.path.join(path, ".git")):
+        if on_remote:
+            sh(["git", "reset", "-q", "--hard", f"{remote()}/{branch}"], cwd=path)
+        return path
+    sh(["git", "worktree", "prune"], cwd=ROOT, check=False)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if on_remote:
+        sh(["git", "worktree", "add", "-B", branch, path, f"{remote()}/{branch}"], cwd=ROOT)
+    else:
+        new_orphan(path, branch, readme)
+    return path
+
+
+# ------------------------------------------------------------------ evidence
+
+def evidence_cfg():
+    return {"surfaces": ["ui"], "kinds": ["bug"], "branch": "factory-evidence", **CONFIG.get("evidence", {})}
+
+
+def evidence_needed(job, d):
+    cfg = evidence_cfg()
+    kind = field(os.path.join(d, "intake.md"), "KIND").lower()
+    return bool(set(job.get("surfaces") or []) & set(cfg["surfaces"])) or kind in cfg["kinds"]
+
+
+IMG = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+
+def check_evidence(job, d):
+    """Refuse a build that changes what users see (or fixes a bug) without before/after proof."""
+    if not evidence_needed(job, d):
+        return
+    ed = os.path.join(d, "evidence")
+    files = os.listdir(ed) if os.path.isdir(ed) else []
+    missing = []
+    if "evidence.md" not in files:
+        missing.append("evidence/evidence.md")
+    else:
+        text = open(os.path.join(ed, "evidence.md"), encoding="utf-8", errors="replace").read()
+        for h in ("Before", "After"):
+            if not section_text(text, h):
+                missing.append(f"a `## {h}` section in evidence.md")
+    if "ui" in (job.get("surfaces") or []):
+        if not any(f.startswith("before-") and f.lower().endswith(IMG) for f in files):
+            missing.append("a before-*.png screenshot")
+        if not any(f.startswith("after-") and f.lower().endswith(IMG) for f in files):
+            missing.append("an after-*.png screenshot")
+    if missing:
+        raise Refuse("no before/after proof: missing " + ", ".join(missing)
+                     + f". The builder captures it in {os.path.relpath(ed, ROOT)}/ (see builder.md, Evidence)")
+
+
+def repo_slug():
+    out = gh(["repo", "view", "--json", "nameWithOwner"], check=False)
+    return json.loads(out)["nameWithOwner"] if out else "OWNER/REPO"
+
+
+def cmd_evidence(jid):
+    job = load(jid)
+    d = os.path.join(JOBS, jid)
+    ed = os.path.join(d, "evidence")
+    if not os.path.isdir(ed) or not os.listdir(ed):
+        print("no evidence to publish")
+        return
+    branch = evidence_cfg()["branch"]
+    wt = side_checkout(os.path.join(ROOT, ".factory-cache", "evidence"), branch,
+                       "# Factory evidence\n\nBefore/after proof for factory PRs, written by `factory/bin/job evidence`.\n")
+    rel = f"{jid}/round-{job['round']}"
+    dst = os.path.join(wt, *rel.split("/"))
+    sh(["rm", "-rf", dst], check=False)
+    os.makedirs(dst, exist_ok=True)
+    for f in sorted(os.listdir(ed)):
+        src = os.path.join(ed, f)
+        if os.path.isfile(src):
+            with open(src, "rb") as a, open(os.path.join(dst, f), "wb") as b:
+                b.write(a.read())
+    sh(["git", "add", "-A"], cwd=wt)
+    if sh(["git", "status", "--porcelain"], cwd=wt):
+        sh(["git", "commit", "-qm", f"evidence: {rel}"], cwd=wt)
+        sh(["git", "push", "-q", remote(), f"HEAD:refs/heads/{branch}"], cwd=wt)
+    base = f"https://github.com/{repo_slug()}/blob/{branch}/{rel}"
+    files = sorted(os.listdir(dst))
+    names = sorted({f[len("before-"):].rsplit(".", 1)[0] for f in files if f.startswith("before-") and f.lower().endswith(IMG)}
+                   | {f[len("after-"):].rsplit(".", 1)[0] for f in files if f.startswith("after-") and f.lower().endswith(IMG)})
+    rows = []
+    for n in names:
+        cell = lambda side: next((f"<img src=\"{base}/{f}?raw=true\" width=\"420\">" for f in files
+                                  if f.startswith(f"{side}-{n}.") and f.lower().endswith(IMG)), "_(none)_")
+        rows.append(f"| **{n}** | {cell('before')} | {cell('after')} |")
+    body = [f"## 🏭 Before / after (round {job['round']})", ""]
+    if rows:
+        body += ["| | Before (`" + CONFIG["base_branch"] + "`) | After (this PR) |", "|---|---|---|"] + rows + [""]
+    md = os.path.join(dst, "evidence.md")
+    if os.path.isfile(md):
+        text = open(md, encoding="utf-8", errors="replace").read()
+        text = re.sub(r"\]\((?!https?://)([^)\s]+)\)", lambda m: f"]({base}/{m.group(1)}?raw=true)", text)
+        body.append(text.strip())
+    body += ["", f"_All files: {base.replace('/blob/', '/tree/')}_"]
+    if job.get("pr"):
+        gh(["pr", "comment", str(job["pr"]), "--body", "\n".join(body)], check=False)
+    job = load(jid)
+    job["evidence_round"] = job["round"]
+    save(job)
+    print(f"evidence published: {base}")
+
+
 # ------------------------------------------------------------------ state (cloud mode)
 
 def cmd_state(action):
@@ -997,15 +1149,8 @@ def cmd_state(action):
             sh(["git", "worktree", "add", "-B", STATE_BRANCH, JOBS, f"{remote()}/{STATE_BRANCH}"], cwd=ROOT)
             print(f"factory/jobs/ checked out from {STATE_BRANCH}")
         else:
-            sh(["git", "worktree", "add", "--detach", JOBS], cwd=ROOT)
-            sh(["git", "checkout", "-q", "--orphan", STATE_BRANCH], cwd=JOBS)
-            sh(["git", "rm", "-rqf", "--ignore-unmatch", "."], cwd=JOBS)
-            for entry in os.listdir(JOBS):
-                if entry != ".git":
-                    p = os.path.join(JOBS, entry)
-                    sh(["rm", "-rf", p], check=False)
-            with open(os.path.join(JOBS, "README.md"), "w") as f:
-                f.write("# Factory job state\n\nWritten by `factory/bin/job` in cloud mode. Don't edit by hand.\n")
+            new_orphan(JOBS, STATE_BRANCH,
+                       "# Factory job state\n\nWritten by `factory/bin/job` in cloud mode. Don't edit by hand.\n")
             print(f"factory/jobs/ started as a new {STATE_BRANCH} branch")
     elif action == "push":
         if not (os.path.exists(os.path.join(JOBS, ".git"))):
@@ -1069,6 +1214,8 @@ def main(argv):
             cmd_merge(a[0])
         elif c == "feedback":
             cmd_feedback(a[0])
+        elif c == "evidence":
+            cmd_evidence(a[0])
         elif c == "deps":
             cmd_deps(a[0])
         elif c == "state":

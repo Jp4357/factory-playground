@@ -33,6 +33,23 @@ sys.path.insert(0, HERE)
 from providers import MissingKey, ProviderError, complete, has_key, required_key  # noqa: E402
 from scorers import SCORERS  # noqa: E402
 
+
+# Text files are UTF-8 everywhere (Windows would otherwise use its legacy code page and
+# crash on the emoji in checks.md), and so is our output.
+import builtins as _builtins
+
+def open(file, mode="r", *args, **kwargs):  # noqa: A001
+    if "b" not in mode and not args and "encoding" not in kwargs:
+        kwargs["encoding"] = "utf-8"
+    return _builtins.open(file, mode, *args, **kwargs)
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CONFIG = json.load(open(os.path.join(ROOT, "factory", "config.json")))
 ECFG = CONFIG.get("evals", {})

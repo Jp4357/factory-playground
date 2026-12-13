@@ -84,6 +84,13 @@
 
   "ports": { "base": 5100, "step": 10 },
 
+  "evidence": {
+    "_note": "Before/after proof is required when intake flags one of these surfaces or kinds. job refuses the gate without it.",
+    "surfaces": ["ui"],
+    "kinds": ["bug"],
+    "branch": "factory-evidence"
+  },
+
   "evals": {
     "_note": "Model ids and prices are examples. Check your providers' current model names and pricing and edit them here.",
     "on_missing_key": "fail",
