@@ -9,8 +9,23 @@ def _to_note(row: sqlite3.Row) -> Note:
     return Note(id=row["id"], title=row["title"], body=row["body"], created_at=row["created_at"])
 
 
-def list_notes(db: sqlite3.Connection) -> list[Note]:
-    rows = db.execute("SELECT * FROM notes ORDER BY id DESC").fetchall()
+def _like_escape(s: str) -> str:
+    """Escape LIKE wildcards so they match literally (used with ESCAPE '\\')."""
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def list_notes(db: sqlite3.Connection, q: str | None = None) -> list[Note]:
+    term = (q or "").strip()
+    if not term:
+        rows = db.execute("SELECT * FROM notes ORDER BY id DESC").fetchall()
+    else:
+        pattern = f"%{_like_escape(term)}%"
+        rows = db.execute(
+            "SELECT * FROM notes"
+            " WHERE title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\'"
+            " ORDER BY id DESC",
+            (pattern, pattern),
+        ).fetchall()
     return [_to_note(r) for r in rows]
 
 

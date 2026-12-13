@@ -43,8 +43,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function listNotes(): Promise<Note[]> {
-  return request<Note[]>("/notes");
+export function listNotes(q?: string): Promise<Note[]> {
+  const term = q?.trim();
+  return request<Note[]>(term ? `/notes?${new URLSearchParams({ q: term })}` : "/notes");
 }
 
 export async function getNote(id: number): Promise<Note | null> {

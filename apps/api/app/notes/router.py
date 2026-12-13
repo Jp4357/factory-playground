@@ -8,8 +8,8 @@ router = APIRouter(prefix="/notes", tags=["notes"])
 
 
 @router.get("")
-def list_notes(db: Db) -> list[Note]:
-    return service.list_notes(db)
+def list_notes(db: Db, q: str | None = None) -> list[Note]:
+    return service.list_notes(db, q)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
