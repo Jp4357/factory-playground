@@ -37,6 +37,18 @@ main {
   margin-bottom: 2rem;
 }
 
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.search input {
+  flex: 1;
+}
+
 input,
 textarea,
 button {
