@@ -99,16 +99,20 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ISSUE: ${{ inputs.issue }}
         run: |
-          PROMPT="/factory run${ISSUE:+ $ISSUE}"
+          export PROMPT="/factory run${ISSUE:+ $ISSUE}"
           echo "Prompt: $PROMPT"
           set -o pipefail
+          # Same path inside and outside: git worktrees record absolute paths, and the
+          # state checkout (factory/jobs) must still be valid after the container exits.
+          # gh auth setup-git: actions/checkout keeps its token outside .git/config,
+          # so git inside the container pushes through gh and GH_TOKEN instead.
           docker run --rm \
-            -v "$GITHUB_WORKSPACE:/work" -w /work \
-            -e CLAUDE_CODE_OAUTH_TOKEN -e GH_TOKEN -e OPENAI_API_KEY -e GEMINI_API_KEY \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+            -e CLAUDE_CODE_OAUTH_TOKEN -e GH_TOKEN -e OPENAI_API_KEY -e GEMINI_API_KEY -e PROMPT \
             -e FACTORY_HEADLESS=1 \
             factory-sandbox \
-            claude -p "$PROMPT" --permission-mode bypassPermissions \
-              --output-format stream-json --verbose \
+            bash -c 'gh auth setup-git && exec claude -p "$PROMPT" --permission-mode bypassPermissions \
+              --output-format stream-json --verbose' \
             > factory-run.jsonl
           tail -n 1 factory-run.jsonl | jq -r '.result // "no result"' | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

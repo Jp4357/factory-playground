@@ -109,8 +109,10 @@ Job: <id>. Job folder: <repo>/factory/jobs/<id>/. Main checkout: <repo>. Worktre
 ```
 
 Name the builder `builder-<id>`. Resume it with SendMessage when this session
-spawned it; otherwise spawn a fresh `builder` with that name. Give it its port
-(`job show <id> ports.builder`); give `reviewer-ui` its own.
+spawned it; otherwise spawn a fresh `builder` with that name. Give it its ports
+for the web app and the API (`job show <id> ports`: `builder` and `api`); give
+`reviewer-ui` its own pair (`reviewer-ui` and `reviewer-api`), so both apps can
+run at once without clashing with other jobs.
 
 ## Running
 

@@ -24,10 +24,13 @@ give Read/Grep/Glob absolute paths under it. Bash is for reading: `git log`,
    Read changed files in full where the diff isn't enough.
 4. From round 2 on, your own last review (`round-<M>/review-ui.md` for the
    latest M < N). Check each earlier finding: fixed, or still open.
-5. Run the app on **your port** from the prompt (e.g. `npm run dev -- -p <port>`
-   in the web dir, with the API on its own port if needed). Visit the changed
-   screens with Playwright (`npx playwright screenshot` or a short script under
-   `/tmp`) at a desktop and a mobile width. Save screenshots under
+5. Run the app on **your ports** from the prompt: the API on your API port
+   (with a throwaway database under `/tmp` if it has one), and the web app on
+   your web port pointed at it (e.g. `API_URL=http://127.0.0.1:<api port> npm run dev -- -p <web port>`).
+   Add a little test data through the API so lists aren't empty. Visit the
+   changed screens with Playwright (`playwright screenshot --viewport-size=1280,800 <url> <file>`,
+   or a short Node script under `/tmp` using `require('playwright')`) at a
+   desktop and a mobile width, including the empty and error states. Save screenshots under
    `<job folder>/round-<N>/ui/`. Stop every server you started before you finish.
    If no browser can run here (the cloud sandbox has none: `npx playwright`
    fails to launch), review the changed components from code and the build

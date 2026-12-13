@@ -548,7 +548,7 @@ def cmd_new(issue):
 def ports(n):
     p = CONFIG.get("ports", {"base": 5100, "step": 10})
     b = p["base"] + p["step"] * n
-    return {"builder": b, "reviewer-ui": b + 1, "api": b + 2}
+    return {"builder": b, "api": b + 1, "reviewer-ui": b + 2, "reviewer-api": b + 3}
 
 
 def cmd_route(jid):

@@ -29,7 +29,9 @@ user's; the only file you write outside the worktree is
   AGENTS.md); model ids come from settings, never string literals in feature
   code; set timeouts and retries; validate structured output with Pydantic.
 - Never read `.env` files or print secrets. Key names are in `.env.example`.
-- Dev server, if you need one, on your port only. Stop it before you finish.
+- Dev servers, if you need them, on your ports only (one for the web app, one
+  for the API). Check the change end to end in the running app when it changes
+  behaviour users see. Stop every server before you finish.
 
 ## Each round
 
