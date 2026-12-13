@@ -27,7 +27,7 @@ export default function RootLayout({
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
       <body>
         <header className="border-b border-border bg-background">
-          <div className="mx-auto max-w-2xl px-6 py-3">
+          <div className="mx-auto max-w-3xl px-6 py-3">
             <Link
               href="/"
               className="font-semibold tracking-tight text-foreground hover:no-underline"
@@ -36,7 +36,7 @@ export default function RootLayout({
             </Link>
           </div>
         </header>
-        <main className="mx-auto max-w-2xl p-6">{children}</main>
+        <main className="mx-auto max-w-3xl p-6">{children}</main>
       </body>
     </html>
   );

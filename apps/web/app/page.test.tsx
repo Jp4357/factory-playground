@@ -63,6 +63,18 @@ describe("home page", () => {
     expect(links.map((a) => a?.getAttribute("href"))).toEqual(["/notes/7", "/notes/3"]);
   });
 
+  it("says how many notes there are", async () => {
+    vi.mocked(listNotes).mockResolvedValue([eggs, milk]);
+    await renderHome();
+    expect(screen.getByText("2 notes")).toBeInTheDocument();
+  });
+
+  it("says how many notes match a search", async () => {
+    vi.mocked(listNotes).mockResolvedValue([milk]);
+    await renderHome("milk");
+    expect(screen.getByText("1 result for “milk”")).toBeInTheDocument();
+  });
+
   it("says there are no notes yet when the list is empty", async () => {
     await renderHome();
     expect(screen.getByText(/No notes yet/)).toBeInTheDocument();
