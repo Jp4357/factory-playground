@@ -40,7 +40,7 @@ export function DeleteNoteButton({ noteId, title }: { noteId: number; title: str
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this note?</AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription className="wrap-anywhere">
             “{title}” will be deleted. This can’t be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>

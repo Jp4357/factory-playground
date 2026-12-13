@@ -19,7 +19,7 @@ async function NoteView({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Card>
       <CardHeader>
-        <h1 className="mb-0 break-words">{note.title}</h1>
+        <h1 className="mb-0 wrap-anywhere">{note.title}</h1>
         <time dateTime={note.created_at} className="font-mono text-xs text-muted-foreground">
           {relativeDate(note.created_at)}
         </time>
