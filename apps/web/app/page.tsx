@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { listNotes } from "@/lib/api";
+import { noteCountLabel } from "@/lib/noteCount";
 import { createNoteAction } from "./actions";
 
 type SearchParams = Promise<{ q?: string | string[] }>;
@@ -39,13 +40,16 @@ async function NotesList({ searchParams }: { searchParams: SearchParams }) {
     return <p className="muted">No notes yet. Write your first one above.</p>;
   }
   return (
-    <ul className="notes">
-      {notes.map((note) => (
-        <li key={note.id}>
-          <Link href={`/notes/${note.id}`}>{note.title}</Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      <p className="muted">{noteCountLabel(notes.length, q)}</p>
+      <ul className="notes">
+        {notes.map((note) => (
+          <li key={note.id}>
+            <Link href={`/notes/${note.id}`}>{note.title}</Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
