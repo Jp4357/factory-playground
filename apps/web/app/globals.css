@@ -115,7 +115,9 @@
 /*
  * Styles for the current pages, written on the tokens. The redesign in #5 moves
  * the pages onto components/ui and removes these. The :not([data-slot]) guards
- * keep them off the shadcn components, which mark themselves with data-slot.
+ * keep them off the shadcn components, which mark themselves with data-slot, and
+ * the main scope keeps the control styles off anything portalled into body
+ * (toasts, dialogs).
  */
 @layer components {
   .muted {
@@ -134,16 +136,16 @@
     @apply flex-1;
   }
 
-  input:not([data-slot]),
-  textarea:not([data-slot]) {
+  main input:not([data-slot]),
+  main textarea:not([data-slot]) {
     @apply rounded-md border border-input bg-card px-3 py-2;
   }
 
-  button:not([data-slot]) {
+  main button:not([data-slot]) {
     @apply cursor-pointer justify-self-start rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground;
   }
 
-  button.danger:not([data-slot]) {
+  main button.danger:not([data-slot]) {
     @apply bg-destructive text-destructive-foreground;
   }
 
