@@ -47,8 +47,10 @@ CHECKS_SKIP=build,evals bash factory/checks.sh   # faster while iterating; run t
 - **Learn.** After a build that went sideways, `/retro`: turn mechanical
   mistakes into checks and judgement calls into coding standards.
 - **Hand off.** Long session or switching context: `/handoff`.
-- **The factory.** Issues labeled `factory` run unattended with `/factory run`.
-  Bug files from the testing team come in with `/factory ingest <file>`.
+- **The factory.** On GitHub, the `agent:explore`, `agent:implement`,
+  `agent:review` and `agent:implement-spec` labels run the factory's workflows
+  (`docs/factory.md`). Locally, `/factory run`. Bug files from the testing
+  team come in with `/factory ingest <file>`.
 
 ## Conventions
 
@@ -121,7 +123,8 @@ in `.env.example`. To check whether a key is set: `scripts/env-check.sh KEY`.
 
 The factory's graders: `factory/config.json`, `factory/checks.sh`,
 `factory/bin/`, the eval harness, suites and baselines, `.claude/agents/`,
-`.claude/hooks/`, `.claude/settings.json`, CI workflows. Agents don't edit
+`.claude/hooks/`, `.claude/settings.json`, CI workflows (`.github/`), the
+factory's agents (`.sandcastle/`) and the pre-commit hook (`.githooks/`). Agents don't edit
 them. If one seems wrong, stop and say so.
 
 ## When something breaks

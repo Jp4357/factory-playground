@@ -1,0 +1,217 @@
+name: Agent — Implement a spec
+
+# WHAT STARTS IT
+#   The `agent:implement-spec` label on a spec issue, a pull request being
+#   merged, a clock every 30 minutes, or the Run workflow button.
+#
+# WHAT IT DOES
+#   It has no memory between runs: the issues are the state. Each run surveys
+#   the open spec and does one of two things.
+#
+#   DECOMPOSE, once per spec. No ticket labelled `spec:<n>` exists yet, so an
+#   agent cuts the spec into an ordered queue of tickets. Each one becomes an
+#   issue labelled `spec:<n>`, with `Position:` and `Depends on:` lines.
+#
+#   DISPATCH, every other time. Every open ticket whose dependencies are all
+#   closed, and which nobody is building yet, gets `agent:implement`, and the
+#   implement workflow builds it into a reviewed PR. When you merge that PR,
+#   its ticket closes, this workflow runs again on the merge, and the tickets
+#   that were waiting on it go next. When every ticket is closed, the spec
+#   issue gets a comment and its label comes off.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN and secrets.FACTORY_PAT, as in
+#   agent-implement.yml. The PAT matters most here: `agent:implement` added
+#   with GITHUB_TOKEN would start nothing.
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      spec_issue:
+        description: "The spec issue number. Blank: the open issue labelled agent:implement-spec."
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ (github.event_name != 'issues' || github.event.label.name == 'agent:implement-spec') && 'agent-implement-spec' || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  survey:
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'agent:implement-spec')
+      || (github.event_name == 'pull_request' && github.event.pull_request.merged)
+      || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      mode: ${{ steps.survey.outputs.mode }}
+      spec: ${{ steps.survey.outputs.spec }}
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+      GH_REPO: ${{ github.repository }}
+      INPUT_SPEC: ${{ inputs.spec_issue }}
+      LABELLED_SPEC: ${{ github.event_name == 'issues' && github.event.issue.number || '' }}
+    steps:
+      - name: Find the spec and the frontier
+        id: survey
+        run: |
+          set -euo pipefail
+          spec="${INPUT_SPEC:-$LABELLED_SPEC}"
+          if [ -z "$spec" ]; then
+            spec=$(gh issue list --state open --label "agent:implement-spec" \
+              --json number --jq 'sort_by(.number) | .[0].number // empty')
+          fi
+          if [ -z "$spec" ]; then
+            echo "No spec is labelled agent:implement-spec. Nothing to do."
+            echo "mode=idle" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+
+          gh issue list --state all --label "spec:${spec}" --limit 100 \
+            --json number,state,body,labels \
+            | jq '[ .[] | {
+                  number, state,
+                  labels: [ .labels[].name ],
+                  position: ((.body | capture("Position:\\s*(?<p>[0-9]+)").p // "999") | tonumber),
+                  depends: ((.body | capture("Depends on:\\s*(?<d>[0-9, ]*)").d // "")
+                            | [scan("[0-9]+") | tonumber])
+                } ]' > /tmp/queue.json
+          if [ "$(jq length /tmp/queue.json)" -eq 0 ]; then
+            echo "Spec #$spec has no tickets yet: decompose."
+            echo "mode=decompose" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$(jq '[.[] | select(.state == "OPEN")] | length' /tmp/queue.json)" -eq 0 ]; then
+            echo "Every ticket of spec #$spec is closed."
+            gh issue comment "$spec" --body "Every ticket labelled \`spec:${spec}\` is closed. The spec is built. <!-- factory:status -->"
+            gh issue edit "$spec" --remove-label "agent:implement-spec" || true
+            echo "mode=done" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          # The frontier: open, every dependency closed, nobody on it yet.
+          # A ticket with agent:* or needs-a-human is in someone's hands, and
+          # one with agent:pr-open waits for its PR to merge.
+          jq -r '
+            (map(select(.state == "CLOSED")) | map(.position)) as $done
+            | map(select(.state == "OPEN"
+                and ([.depends[] | IN($done[])] | all)
+                and ([.labels[] | select(startswith("agent:") or . == "needs-a-human")] | length == 0)))
+            | sort_by(.position) | .[].number
+          ' /tmp/queue.json > /tmp/frontier.txt
+          if [ ! -s /tmp/frontier.txt ]; then
+            echo "Nothing to dispatch: every open ticket is waiting on a dependency or already in hand."
+            jq -c '.[] | select(.state == "OPEN") | {number, position, depends, labels}' /tmp/queue.json
+            echo "mode=waiting" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          gh label create "agent:implement" --color 5319E7 \
+            --description "Hand this issue to the implementer agent" || true
+          for n in $(cat /tmp/frontier.txt); do
+            echo "Dispatching #$n"
+            gh issue edit "$n" --add-label "agent:implement"
+          done
+          echo "mode=dispatched" >> "$GITHUB_OUTPUT"
+
+  decompose:
+    needs: survey
+    if: needs.survey.outputs.mode == 'decompose'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # the checkout
+    env:
+      SPEC: ${{ needs.survey.outputs.spec }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read the spec
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/evidence
+          gh issue view "$SPEC" --json number,title,body,comments \
+            | jq -r '"# Spec #" + (.number|tostring) + ": " + .title + "\n\n" + (.body // "")
+                + ([.comments[] | select(.authorAssociation | IN("OWNER","MEMBER","COLLABORATOR"))
+                    | select(.body | contains("<!-- factory:status -->") | not)
+                    | "\n\n### " + .author.login + "\n\n" + .body] | join(""))' \
+            > /tmp/spec.md
+          cat /tmp/spec.md
+
+      - uses: ./.github/actions/agent-setup
+
+      - name: Decompose the spec into a queue
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OUTPUT_DIR: ${{ runner.temp }}
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement-spec/decompose.ts
+
+      - name: Write the queue as issues
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          queue="$RUNNER_TEMP/queue.json"
+          # Check the queue as data before writing anything.
+          problems="$(jq -r '
+            .tickets as $t | ($t | map(.position)) as $ps
+            | [ (if ($ps | unique | length) != ($ps | length) then "Two tickets share a position." else empty end),
+                ($t[] | . as $x | .depends_on[] | select(IN($ps[]) | not)
+                  | "Ticket \($x.position) depends on \(.), which is not in the queue."),
+                ($t[] | . as $x | .depends_on[] | select(. >= $x.position)
+                  | "Ticket \($x.position) depends on \(.), which is not before it.") ]
+            | .[]' "$queue")"
+          if [ -n "$problems" ]; then echo "$problems" >&2; exit 1; fi
+
+          gh label create "spec:${SPEC}" --color BFD4F2 \
+            --description "A ticket in the queue of spec #${SPEC}" || true
+          shopt -s nullglob
+          total="$(jq '.tickets | length' "$queue")"
+          for i in $(jq -r '.tickets | sort_by(.position) | .[].position' "$queue"); do
+            t="$(jq -c --argjson p "$i" '.tickets[] | select(.position == $p)' "$queue")"
+            depends="$(jq -r '.depends_on | map(tostring) | join(", ")' <<< "$t")"
+            {
+              jq -r '.body' <<< "$t"
+              echo ""
+              echo "---"
+              echo ""
+              echo "Part of #${SPEC}."
+              echo "Position: ${i}"
+              echo "Depends on: ${depends}"
+              echo "Shape: $(jq -r '.shape' <<< "$t")"
+            } > /tmp/ticket.md
+            attach=()
+            for png in /tmp/evidence/"$i"-*.png; do attach+=(--attach "$png"); done
+            gh issue create --title "$(jq -r '.title' <<< "$t")" \
+              --body-file /tmp/ticket.md --label "spec:${SPEC}" "${attach[@]}"
+          done
+          gh issue comment "$SPEC" --body \
+            "Decomposed into ${total} tickets, labelled \`spec:${SPEC}\` — [logs](${RUN_URL}). Building the ones with no dependencies now. <!-- factory:status -->"
+
+      - name: Start the first tickets
+        # Runs this workflow again; its survey dispatches the frontier.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh workflow run agent-implement-spec.yml -f spec_issue="$SPEC"
+
+      - name: Report a failed decompose
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh issue edit "$SPEC" --remove-label "agent:implement-spec" --add-label "agent:blocked" || true
+          gh issue comment "$SPEC" --body \
+            "Decompose run **failed** — [logs](${RUN_URL}). Re-add \`agent:implement-spec\` to retry. <!-- factory:status -->" || true

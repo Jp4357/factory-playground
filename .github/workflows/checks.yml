@@ -1,6 +1,5 @@
 # Runs factory/checks.sh on pull requests and on main, on GitHub's servers.
-# (PRs the factory opens with GITHUB_TOKEN don't trigger this: the factory's own
-# gate already ran the same script on them.)
+# The factory opens its PRs with FACTORY_PAT, so they run this too.
 name: checks
 on:
   pull_request:
@@ -24,3 +23,22 @@ jobs:
         env:
           FACTORY_BASE: origin/${{ github.base_ref || 'main' }}
         run: bash factory/checks.sh
+
+  factory:
+    # The factory's own code: its agent scripts and its workflows.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Agent scripts
+        run: |
+          npm ci --prefix .sandcastle --no-audit --no-fund
+          npm run --prefix .sandcastle typecheck
+          npm run --prefix .sandcastle test
+      - name: Lint the workflows
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color

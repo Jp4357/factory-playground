@@ -1,0 +1,228 @@
+name: Agent — Explore new issues
+
+# WHAT STARTS IT
+#   The `agent:explore` label on an issue. Label several at once: one run
+#   takes every open issue that carries the label, as a batch.
+#
+# WHAT IT DOES
+#   A read-only agent groups the batch, verifies each issue's claims against
+#   the code (with reproductions and screenshots), closes duplicates onto the
+#   oldest, and gives each survivor a verdict:
+#     easy-call      -> `agent:implement`: the implementer starts on its own.
+#     needs-a-human  -> `needs-a-human`: settle the open questions in its
+#                       comment, then add `agent:implement` yourself.
+#     blocked        -> `needs-a-human`, with what it is waiting on.
+#
+#   Two jobs. `explore` runs the agent with no write token at all; `apply`
+#   checks the plan the agent returned, as data, then posts and labels with
+#   FACTORY_PAT. A plan that fails a check changes nothing.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN and secrets.FACTORY_PAT, as in
+#   agent-implement.yml.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.event.label.name == 'agent:explore' && 'agent-explore' || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  explore:
+    if: github.event.label.name == 'agent:explore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read # the checkout. The issues are read with FACTORY_PAT.
+    outputs:
+      batch: ${{ steps.batch.outputs.numbers }}
+      plan: ${{ steps.plan.outputs.json }}
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: List the batch
+        id: batch
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          # Labelling three issues fires three runs. The first takes all
+          # three; the others queue behind it and find an empty batch.
+          sleep 5
+          mkdir -p /tmp/explore /tmp/evidence
+          gh issue list --state open --label "agent:explore" --limit 100 \
+            --json number,title,body,createdAt,comments \
+            | jq 'map(.comments |= map(select(
+                (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                and (.body | contains("<!-- factory:status -->") | not))))' \
+            > /tmp/explore/issues.json
+          numbers="$(jq -c '[.[].number] | sort' /tmp/explore/issues.json)"
+          echo "Batch: $numbers"
+          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
+          if [ "$numbers" != "[]" ]; then
+            gh label create "agent:in-progress" --color FBCA04 \
+              --description "An agent is working on this right now" || true
+            gh label create "agent:blocked" --color B60205 \
+              --description "An agent run failed here. Its comment says how to retry" || true
+          fi
+          for n in $(jq -r '.[]' <<< "$numbers"); do
+            gh issue edit "$n" --remove-label "agent:explore" || true
+            gh issue edit "$n" --remove-label "agent:blocked" || true
+            gh issue edit "$n" --add-label "agent:in-progress"
+          done
+
+      - uses: ./.github/actions/agent-setup
+        if: steps.batch.outputs.numbers != '[]'
+
+      - name: Explore
+        if: steps.batch.outputs.numbers != '[]'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OUTPUT_DIR: ${{ runner.temp }}
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/explore.ts
+
+      - name: Hand the plan to the apply job
+        id: plan
+        if: steps.batch.outputs.numbers != '[]'
+        run: |
+          set -euo pipefail
+          {
+            echo "json<<PLAN_EOF"
+            jq -c . "$RUNNER_TEMP/plan.json"
+            echo "PLAN_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Hand the screenshots to the apply job
+        if: steps.batch.outputs.numbers != '[]'
+        uses: actions/upload-artifact@v7
+        with:
+          name: explore-evidence
+          path: /tmp/evidence/*.png
+          if-no-files-found: ignore
+
+  apply:
+    needs: explore
+    if: needs.explore.outputs.batch != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # No checkout and no agent: it reads the plan as data and writes with the PAT.
+    permissions: {}
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Take the screenshots from the explore job
+        uses: actions/download-artifact@v7
+        with:
+          pattern: explore-evidence
+          path: /tmp/evidence
+          merge-multiple: true
+
+      - name: Check the plan
+        env:
+          # Through env, never pasted into the script: the plan was written by
+          # an agent that has just read untrusted issues.
+          BATCH: ${{ needs.explore.outputs.batch }}
+          PLAN: ${{ needs.explore.outputs.plan }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PLAN" > /tmp/plan.json
+          [ -s /tmp/plan.json ] || { echo "The explore run returned no plan." >&2; exit 1; }
+          jq -r --argjson batch "$BATCH" '
+            .issues as $plan
+            | [
+                (if ([$plan[].number] | sort) != $batch
+                 then "The plan needs exactly one entry for each of \($batch)."
+                 else empty end),
+                ($plan[] | select(.tag | IN("easy-call", "needs-a-human", "blocked") | not)
+                 | "#\(.number) has a tag this workflow does not know: \(.tag)."),
+                ($plan[] | select((.comment // "") | test("\\S") | not)
+                 | "#\(.number) has an empty comment."),
+                ($plan[] | select(.duplicate_of) | . as $dup
+                 | select([$plan[] | select(.number == $dup.duplicate_of and (.duplicate_of | not))] == [])
+                 | "#\(.number) is a duplicate of #\(.duplicate_of), which is not a surviving issue in this batch.")
+              ]
+            | .[]
+          ' /tmp/plan.json > /tmp/problems.txt
+          if [ -s /tmp/problems.txt ]; then
+            echo "Refusing the plan. Nothing was written." >&2
+            cat /tmp/problems.txt >&2
+            exit 1
+          fi
+
+      - name: Apply the plan
+        run: |
+          set -euo pipefail
+          gh label create "needs-a-human" --color D93F0B \
+            --description "The factory stopped here: a person decides next" || true
+          gh label create "agent:implement" --color 5319E7 \
+            --description "Hand this issue to the implementer agent" || true
+          shopt -s nullglob
+          # Survivors first, so "closed as duplicate of #N" points at an issue
+          # that already has its findings on it.
+          for n in $(jq -r '.issues | sort_by([.duplicate_of != null, .number]) | .[].number' /tmp/plan.json); do
+            entry="$(jq -c --argjson n "$n" '.issues[] | select(.number == $n)' /tmp/plan.json)"
+            dup="$(jq -r '.duplicate_of // empty' <<< "$entry")"
+            tag="$(jq -r '.tag' <<< "$entry")"
+            if [ -n "$dup" ]; then
+              next="Closed as duplicate of #$dup."
+            elif [ "$tag" = "easy-call" ]; then
+              next="Easy call. Handed to the implementer."
+            else
+              next="Stopped at \`$tag\`. Settle the open questions, then label \`agent:implement\` yourself."
+            fi
+            jq -r '.comment' <<< "$entry" > /tmp/comment.md
+            printf '\n\n---\n\n_%s_ [Logs](%s)\n' "$next" "$RUN_URL" >> /tmp/comment.md
+            attach=()
+            for png in /tmp/evidence/"$n"-*.png; do attach+=(--attach "$png"); done
+            gh issue comment "$n" --body-file /tmp/comment.md "${attach[@]}"
+            if [ -n "$dup" ]; then
+              gh issue edit "$n" --remove-label "agent:in-progress"
+              gh api --method PATCH "repos/$GH_REPO/issues/$n" \
+                -f state=closed -f state_reason=duplicate --silent
+            elif [ "$tag" = "easy-call" ]; then
+              # With the PAT, so agent-implement.yml wakes up.
+              gh issue edit "$n" --remove-label "agent:in-progress" --add-label "agent:implement"
+            else
+              gh issue edit "$n" --remove-label "agent:in-progress" --add-label "needs-a-human"
+            fi
+          done
+
+  finish:
+    needs: [explore, apply]
+    if: always() && needs.explore.outputs.batch != '' && needs.explore.outputs.batch != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+      GH_REPO: ${{ github.repository }}
+      BATCH: ${{ needs.explore.outputs.batch }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Mark blocked on failure
+        if: contains(needs.*.result, 'failure')
+        run: |
+          for n in $(jq -r '.[]' <<< "$BATCH"); do
+            gh issue view "$n" --json labels --jq '.labels[].name' \
+              | grep -qx "agent:in-progress" || continue
+            gh issue edit "$n" --add-label "agent:blocked" || true
+            gh issue comment "$n" --body \
+              "Explore run **failed** — [logs](${RUN_URL}). Re-add \`agent:explore\` to retry. <!-- factory:status -->"
+          done
+
+      - name: Always remove in-progress
+        if: always()
+        run: |
+          for n in $(jq -r '.[]' <<< "$BATCH"); do
+            gh issue edit "$n" --remove-label "agent:in-progress" || true
+          done

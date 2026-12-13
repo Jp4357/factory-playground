@@ -1,0 +1,56 @@
+name: Agent setup
+description: >-
+  Everything an agent run needs on the runner: Node, uv, both apps installed,
+  Claude Code, agent-browser and its Chrome, the factory's Sandcastle scripts,
+  and git set up so the pre-commit hook runs on every commit the agent makes.
+  It takes no token and runs nothing an agent wrote.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "22"
+        cache: npm
+        cache-dependency-path: |
+          apps/web/package-lock.json
+          .sandcastle/package-lock.json
+
+    - uses: astral-sh/setup-uv@v10.4.2
+
+    - name: Install the factory's scripts
+      shell: bash
+      run: npm ci --prefix .sandcastle --no-audit --no-fund
+
+    - name: Install the apps
+      shell: bash
+      run: |
+        npm ci --prefix apps/web --no-audit --no-fund
+        (cd apps/api && uv sync --frozen)
+
+    - name: Install Claude Code
+      shell: bash
+      run: npm install -g @anthropic-ai/claude-code
+
+    - name: Cache agent-browser's Chrome
+      uses: actions/cache@v4
+      with:
+        path: ~/.agent-browser/browsers
+        key: agent-browser-0.45.0-${{ runner.os }}
+
+    - name: Install agent-browser
+      # The agent drives the app with it for checks and before/after
+      # screenshots. Without it here, each run installs it mid-session.
+      shell: bash
+      run: |
+        npm install -g agent-browser@0.45.0
+        agent-browser install
+
+    - name: Set up git for the agent
+      shell: bash
+      run: |
+        set -euo pipefail
+        git config user.name "agent-factory[bot]"
+        git config user.email "agent-factory[bot]@users.noreply.github.com"
+        # The repo's pre-commit hook. Every commit the agent makes runs it.
+        git config core.hooksPath .githooks

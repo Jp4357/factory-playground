@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# The pre-commit hook. The factory's agents commit through it, and so can you:
+#   git config core.hooksPath .githooks
+#
+# It runs the repo's checks without the web build (the slow part). The agent's
+# prompt still asks for the full `bash factory/checks.sh` before it stops, and
+# CI runs it on every pull request.
+#
+# Skip once, as a person, with `git commit --no-verify`. The agents are told
+# never to.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+echo "pre-commit: running factory/checks.sh (no build)..."
+if ! out="$(CHECKS_SKIP=build bash factory/checks.sh 2>&1)"; then
+  echo "$out" | tail -60
+  echo
+  echo "pre-commit: checks failed. Fix the above and commit again."
+  exit 1
+fi
+echo "pre-commit: checks passed."

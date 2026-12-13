@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-GitHub Issues on Jp4357/factory-playground, through `gh`. Tickets labelled `ready-for-agent` (or `factory`) are built by the software factory. See `docs/agents/issue-tracker.md`.
+GitHub Issues on Jp4357/factory-playground, through `gh`. Label an issue `agent:explore`, `agent:implement` or `agent:implement-spec` to hand it to the software factory (`docs/factory.md`). See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
