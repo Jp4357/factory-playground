@@ -35,8 +35,11 @@ on:
 permissions:
   contents: read # the checkout. Everything that writes uses FACTORY_PAT.
 
+# One build per ticket at a time. Other labels on the same issue fire this
+# workflow too (and stop at the job's `if`); they get a group of their own so
+# they can never cancel a real build waiting in the queue.
 concurrency:
-  group: agent-implement-${{ github.event.issue.number }}
+  group: ${{ github.event.label.name == 'agent:implement' && format('agent-implement-{0}', github.event.issue.number) || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
