@@ -48,7 +48,9 @@ describe("home page", () => {
     await renderHome("milk");
     const search = screen.getByRole("search");
     expect(search).toHaveAttribute("action", "/");
-    expect(screen.getByLabelText("Search notes")).toHaveValue("milk");
+    const query = screen.getByLabelText("Search notes");
+    expect(query).toHaveAttribute("name", "q");
+    expect(query).toHaveValue("milk");
     expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
     expect(listNotes).toHaveBeenCalledWith("milk");
   });
