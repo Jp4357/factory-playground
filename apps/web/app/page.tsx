@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { listNotes } from "@/lib/api";
+import { noteCountLabel } from "@/lib/noteCount";
 import { createNoteAction } from "./actions";
 
 type SearchParams = Promise<{ q?: string | string[] }>;
@@ -92,11 +93,11 @@ async function NotesList({ searchParams }: { searchParams: SearchParams }) {
   const now = new Date();
   return (
     <>
-      <NoteCount count={notes.length} query={q} />
-      <ul role="list" className="mt-3 grid gap-3">
+      <p className="muted">{noteCountLabel(notes.length, q)}</p>
+      <ul className="notes">
         {notes.map((note) => (
           <li key={note.id}>
-            <NoteCard note={note} now={now} />
+            <Link href={`/notes/${note.id}`}>{note.title}</Link>
           </li>
         ))}
       </ul>
