@@ -1,0 +1,2 @@
+{"id":"x","input":{"text":"charged twice"},"expect":{"json":{"category":"billing"}}}
+{"id":"y","input":{"text":"app crashes"},"expect":{"json":{"category":"other"}}}

@@ -1,0 +1,4 @@
+# Scripts must keep LF endings, or they break on Linux runners.
+* text=auto eol=lf
+*.png binary
+*.ico binary

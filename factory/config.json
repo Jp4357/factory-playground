@@ -1,0 +1,100 @@
+{
+  "concurrency": 1,
+  "max_rounds": 3,
+  "resolve_attempts": 1,
+  "base_branch": "main",
+  "remote": "origin",
+  "merge_method": "squash",
+  "auto_merge": false,
+  "worktree_dir": ".claude/worktrees",
+  "branch_prefix": "factory/",
+  "state_branch": "factory-state",
+
+  "labels": {
+    "queue": "factory",
+    "queue_also": ["ready-for-agent"],
+    "needs_info": "factory:needs-info",
+    "needs_human": "factory:needs-human",
+    "in_progress": "factory:in-progress"
+  },
+
+  "layout": {
+    "web_dir": "apps/web",
+    "api_dir": "apps/api"
+  },
+
+  "routing": {
+    "low":    { "code": "haiku" },
+    "medium": { "code": "sonnet" },
+    "high":   { "code": "opus" }
+  },
+  "surface_reviewers": {
+    "ui":       { "ui": "sonnet" },
+    "security": { "security": "opus" },
+    "ai":       { "ai": "sonnet" },
+    "db":       {}
+  },
+  "risk_floor": {
+    "security": "high",
+    "db": "medium",
+    "ai": "medium"
+  },
+
+  "protected_paths": [
+    "factory/config.json",
+    "factory/checks.sh",
+    "factory/bin/",
+    "factory/sandbox/",
+    "factory/tests/",
+    "factory/evals/*.py",
+    "factory/evals/baselines/",
+    "factory/evals/suites/*/cases.jsonl",
+    "factory/evals/suites/*/suite.json",
+    ".claude/agents/",
+    ".claude/hooks/",
+    ".claude/settings.json",
+    ".github/workflows/"
+  ],
+
+  "ingest": {
+    "labels": ["factory", "source:qa"],
+    "id_prefix": "qa",
+    "skip_status": ["Closed", "Fixed", "Done", "Resolved", "Won't Fix", "Duplicate", "Not a Bug"],
+    "severity_labels": {
+      "critical": "severity:critical", "blocker": "severity:critical",
+      "high": "severity:high", "major": "severity:high",
+      "medium": "severity:medium", "normal": "severity:medium",
+      "low": "severity:low", "minor": "severity:low", "trivial": "severity:low"
+    },
+    "columns": {
+      "id":          ["Bug ID", "Defect ID", "Issue ID", "Ticket", "Ticket ID", "Key", "Ref", "S.No", "Sr No"],
+      "title":       ["Summary", "Bug", "Bug Title", "Issue", "Defect", "Subject", "Name"],
+      "description": ["Details", "Bug Description", "Defect Description", "Notes", "Comments"],
+      "steps":       ["Steps to Reproduce", "Repro Steps", "Reproduction Steps", "Test Steps"],
+      "expected":    ["Expected Result", "Expected Behaviour", "Expected Behavior", "Expected Output"],
+      "actual":      ["Actual Result", "Actual Behaviour", "Actual Behavior", "Actual Output", "Observed"],
+      "severity":    ["Priority", "Sev", "Severity Level", "Impact"],
+      "environment": ["Env", "Browser", "Device", "OS", "Build", "Version", "Platform"],
+      "attachments": ["Screenshot", "Screenshots", "Attachment", "Evidence", "Link", "Video"],
+      "reporter":    ["Reported By", "Tester", "Raised By", "Author", "QA"],
+      "status":      ["State", "Bug Status"],
+      "component":   ["Module", "Feature", "Area", "Screen", "Page"]
+    }
+  },
+
+  "ports": { "base": 5100, "step": 10 },
+
+  "evals": {
+    "_note": "Model ids and prices are examples. Check your providers' current model names and pricing and edit them here.",
+    "on_missing_key": "fail",
+    "max_cost_usd_per_run": 2.0,
+    "default_judge": "openai/gpt-4.1-mini",
+    "prices_usd_per_mtok": {
+      "openai/gpt-4.1":        { "input": 2.0,  "output": 8.0 },
+      "openai/gpt-4.1-mini":   { "input": 0.4,  "output": 1.6 },
+      "openai/gpt-4o-mini":    { "input": 0.15, "output": 0.6 },
+      "gemini/gemini-2.5-pro":   { "input": 1.25, "output": 10.0 },
+      "gemini/gemini-2.5-flash": { "input": 0.3,  "output": 2.5 }
+    }
+  }
+}

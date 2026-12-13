@@ -1,0 +1,26 @@
+# Runs factory/checks.sh on pull requests and on main, on GitHub's servers.
+# (PRs the factory opens with GITHUB_TOKEN don't trigger this: the factory's own
+# gate already ran the same script on them.)
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+      - name: factory/checks.sh
+        env:
+          FACTORY_BASE: origin/${{ github.base_ref || 'main' }}
+        run: bash factory/checks.sh

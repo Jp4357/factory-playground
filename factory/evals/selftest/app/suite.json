@@ -1,0 +1,7 @@
+{
+  "name": "selftest-app",
+  "watch": [],
+  "target": {"kind": "callable", "ref": "fake_app:classify", "path": "factory/evals/selftest/app"},
+  "scorers": [{"type": "json_keys", "keys": ["category"]}, {"type": "json_match"}, {"type": "python", "ref": "custom.py:short"}],
+  "threshold": 0.99
+}

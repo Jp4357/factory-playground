@@ -1,0 +1,3 @@
+{"id": "billing-urgent", "input": {"text": "I was charged twice this morning and my card is now over its limit!"}, "expect": {"json": {"category": "billing", "urgency": "high"}}}
+{"id": "bug-low", "input": {"text": "The dark mode toggle icon looks slightly blurry on my 4k monitor."}, "expect": {"json": {"category": "bug", "urgency": "low"}}}
+{"id": "account-access", "input": {"text": "Locked out after resetting 2FA, I have a demo in an hour."}, "expect": {"json": {"category": "account", "urgency": "high"}}}

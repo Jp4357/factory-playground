@@ -1,0 +1,2 @@
+{"id":"a","input":{"word":"hello"},"expect":{"must_include":["hello"],"must_not_include":["bye"],"regex":"^Say"}}
+{"id":"b","input":{"word":"bye"},"expect":{"must_include":["bye"]}}

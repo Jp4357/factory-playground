@@ -1,0 +1,8 @@
+{
+  "name": "selftest-echo",
+  "watch": ["factory/evals/*.py"],
+  "target": {"kind": "prompt", "models": ["mock/echo"], "system": "", "user": "Say {word}", "cache": false},
+  "scorers": [{"type": "contains"}, {"type": "not_contains"}, {"type": "regex"},
+              {"type": "llm_judge", "model": "mock/judge-pass", "rubric": "anything"}],
+  "threshold": 0.9
+}

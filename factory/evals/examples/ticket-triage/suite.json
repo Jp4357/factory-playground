@@ -1,0 +1,18 @@
+{
+  "name": "ticket-triage",
+  "description": "Your app's own triage function returns valid JSON with the right category and urgency. Calls the real code path, so prompt, parsing and model settings are all under test.",
+  "watch": ["apps/api/app/llm/**", "apps/api/app/triage/**", "apps/api/app/prompts/triage*"],
+  "target": {
+    "kind": "callable",
+    "ref": "app.triage.service:classify_ticket",
+    "path": "apps/api",
+    "label": "app",
+    "uses_models": ["openai/gpt-4.1-mini"]
+  },
+  "scorers": [
+    { "type": "json_keys", "keys": ["category", "urgency", "summary"] },
+    { "type": "json_match", "weight": 2 }
+  ],
+  "threshold": 0.9,
+  "max_regression": 0.03
+}
