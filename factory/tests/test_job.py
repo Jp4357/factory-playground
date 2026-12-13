@@ -305,6 +305,33 @@ class EvidenceTest(unittest.TestCase):
         self.r.job("advance", jid, "gate")
 
 
+class LabelTest(unittest.TestCase):
+    def test_one_status_label_at_a_time(self):
+        r = Repo()
+        try:
+            r.gh({"issues": [issue(1, "Search notes")], "prs": []})
+            out = r.job("new", "1")
+            jid = out.stdout.strip()
+            self.assertIn("--add-label factory:in-progress", out.stderr)
+            # the issue now carries in-progress; handing it to a human swaps the label
+            r.gh({"issues": [issue(1, "Search notes", labels=("factory", "factory:in-progress"))], "prs": []})
+            r.write(jid, "intake.md", "DECISION: ACCEPT\nRISK: low\nSURFACES: none\nKIND: feature\nFILES: x\n")
+            r.job("route", jid)
+            r.job("advance", jid, "spec")
+            out = r.job("advance", jid, "needs-human")
+            self.assertIn("--add-label factory:needs-human", out.stderr)
+            self.assertIn("--remove-label factory:in-progress", out.stderr)
+            self.assertNotIn("--add-label factory:in-progress", out.stderr)
+            # feedback sends it back to work: needs-human off, in-progress on
+            r.gh({"issues": [issue(1, "Search notes", labels=("factory", "factory:needs-human"))], "prs": []})
+            r.write(jid, "feedback-1.md", "wider box")
+            out = r.job("advance", jid, "build")
+            self.assertIn("--add-label factory:in-progress", out.stderr)
+            self.assertIn("--remove-label factory:needs-human", out.stderr)
+        finally:
+            r.close()
+
+
 class StateTest(unittest.TestCase):
     def test_pull_push_roundtrip(self):
         r = Repo()

@@ -252,6 +252,31 @@ def section_text(text, heading):
     return m.group(1).strip() if m else ""
 
 
+STATUS_LABEL = {"needs-info": "needs_info", "needs-human": "needs_human", "waiting": "waiting",
+                "merged": None, "rejected": None}
+
+
+def status_labels():
+    return {k: label(k) if k in CONFIG["labels"] else d
+            for k, d in (("in_progress", "factory:in-progress"), ("needs_info", "factory:needs-info"),
+                         ("needs_human", "factory:needs-human"), ("waiting", "factory:waiting"))}
+
+
+def set_status_label(job):
+    """Exactly one status label on the issue: what the job is doing, or whom it waits for.
+    in-progress only while the factory itself is working on it."""
+    names = status_labels()
+    key = STATUS_LABEL.get(job["stage"], "in_progress")
+    want = names[key] if key else None
+    out = gh(["issue", "view", str(job["issue"]), "--json", "labels"], check=False)
+    have = {l["name"] for l in json.loads(out).get("labels", [])} if out else set(names.values())
+    if want and want not in have:
+        gh(["issue", "edit", str(job["issue"]), "--add-label", want], check=False)
+    for name in names.values():
+        if name != want and name in have:
+            gh(["issue", "edit", str(job["issue"]), "--remove-label", name], check=False)
+
+
 def history(job, frm, to, **extra):
     job["history"].append({"at": now(), "from": frm, "to": to, "round": job["round"], **extra})
 
@@ -560,7 +585,7 @@ def cmd_new(issue):
     }
     save(job)
     write_issue_md(job)
-    gh(["issue", "edit", str(issue), "--add-label", label("in_progress")], check=False)
+    set_status_label(job)
     print(jid)
 
 
@@ -656,6 +681,7 @@ def cmd_overlap(jid):
     job["stage"] = "waiting"
     history(job, frm, "waiting", why="overlap")
     save(job)
+    set_status_label(job)
     lines = [f"- {('job ' + h['job']) if h['job'] else ''}{' ' if h['job'] and h['pr'] else ''}"
              f"{('PR #' + str(h['pr'])) if h['pr'] else ''}: " + ", ".join(f"`{f}`" for f in h["files"])
              for h in hits]
@@ -680,6 +706,7 @@ def cmd_advance(jid, to):
     job["stage"] = to
     history(job, frm, to)
     save(job)
+    set_status_label(job)
     print(f"{jid}: {frm} -> {to}" + (f" (round {job['round']})" if to == "build" else ""))
 
 
@@ -712,7 +739,6 @@ def enter_needs_info(job, frm, d):
         raise Refuse("intake.md has no `## Questions` section to ask the author")
     comment(job, f"🏭 **The factory needs a little more before it can build this:**\n\n{qs}\n\n"
                  "_Reply on this issue; the factory picks it back up on its next run._")
-    gh(["issue", "edit", str(job["issue"]), "--add-label", label("needs_info")], check=False)
     job["asked_at"] = now()
 
 
@@ -724,14 +750,12 @@ def enter_intake(job, frm, d):
             k = 1 + len([f for f in os.listdir(d) if re.match(r"intake-\d+\.md$", f)])
             os.replace(prev, os.path.join(d, f"intake-{k}.md"))
         write_issue_md(job)
-        gh(["issue", "edit", str(job["issue"]), "--remove-label", label("needs_info")], check=False)
 
 
 def enter_rejected(job, frm, d):
     why = section(os.path.join(d, "intake.md"), "Reason") if frm == "intake" else "Dropped by the operator."
     comment(job, f"🏭 **The factory won't build this.**\n\n{why or 'See the factory log.'}")
-    gh(["issue", "edit", str(job["issue"]), "--remove-label", label("queue"),
-        "--remove-label", label("in_progress")], check=False)
+    gh(["issue", "edit", str(job["issue"]), "--remove-label", label("queue")], check=False)
     remove_worktree(job)
 
 
@@ -751,7 +775,6 @@ def enter_build(job, frm, d):
             raise Refuse("write the user's feedback to feedback-<k>.md (or run `job feedback <id>`) "
                          "before sending the job back to build")
         job["round"] += 1  # feedback rounds are human-driven, so they don't count against max_rounds
-        gh(["issue", "edit", str(job["issue"]), "--remove-label", label("needs_human")], check=False)
     ensure_worktree(job)
 
 
@@ -826,7 +849,6 @@ def enter_needs_human(job, frm, d):
         gh(["pr", "comment", str(job["pr"]), "--body",
             f"🏭 **Over to you.**\n\n{note}\n\n_Reply with `/factory <what to change>` to send it back "
             "to the builder._"], check=False)
-    gh(["issue", "edit", str(job["issue"]), "--add-label", label("needs_human")], check=False)
     job["handed_at"] = now()
 
 
@@ -841,7 +863,6 @@ def enter_resolving(job, frm, d):
     if os.path.isfile(old):
         os.replace(old, os.path.join(d, f"resolve-{attempts}.md"))
     ensure_worktree(job)
-    gh(["issue", "edit", str(job["issue"]), "--remove-label", label("needs_human")], check=False)
 
 
 def enter_merging(job, frm, d):
@@ -854,8 +875,6 @@ def enter_merged(job, frm, d):
         state = json.loads(gh(["pr", "view", str(job["pr"]), "--json", "state"]))["state"]
         if state != "MERGED":
             raise Refuse(f"PR #{job['pr']} is {state}, not MERGED")
-    gh(["issue", "edit", str(job["issue"]), "--remove-label", label("in_progress"),
-        "--remove-label", label("needs_human")], check=False)
     remove_worktree(job)
 
 
@@ -957,12 +976,12 @@ def to_human(jid, why):
         gh(["pr", "ready", str(job["pr"])], check=False)
         gh(["pr", "comment", str(job["pr"]), "--body",
             f"🏭 {why}\n\n_Reply with `/factory <what to change>` to send it back to the builder._"], check=False)
-    gh(["issue", "edit", str(job["issue"]), "--add-label", label("needs_human")], check=False)
     frm = job["stage"]
     job["stage"] = "needs-human"
     job["handed_at"] = now()
     history(job, frm, "needs-human", why=why)
     save(job)
+    set_status_label(job)
     print(f"{jid}: {frm} -> needs-human ({why})")
 
 

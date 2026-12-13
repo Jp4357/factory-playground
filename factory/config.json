@@ -15,7 +15,8 @@
     "queue_also": ["ready-for-agent"],
     "needs_info": "factory:needs-info",
     "needs_human": "factory:needs-human",
-    "in_progress": "factory:in-progress"
+    "in_progress": "factory:in-progress",
+    "waiting": "factory:waiting"
   },
 
   "layout": {
