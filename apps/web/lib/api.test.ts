@@ -29,6 +29,30 @@ describe("api client", () => {
     expect(fetch.mock.calls[0][0]).toMatch(/\/notes$/);
   });
 
+  it("lists every note for a blank search", async () => {
+    const fetch = mockFetch(200, []);
+    await listNotes("");
+    await listNotes("   ");
+    for (const call of fetch.mock.calls) {
+      expect(call[0]).toMatch(/\/notes$/);
+      expect(call[0]).not.toContain("?");
+    }
+  });
+
+  it("passes the search term as q", async () => {
+    const fetch = mockFetch(200, []);
+    await listNotes("milk");
+    expect(fetch.mock.calls[0][0]).toMatch(/\/notes\?q=milk$/);
+  });
+
+  it("trims and URL-encodes the search term", async () => {
+    const fetch = mockFetch(200, []);
+    await listNotes(" a b&c ");
+    const url: string = fetch.mock.calls[0][0];
+    expect(new URL(url).searchParams.get("q")).toBe("a b&c");
+    expect(url).not.toContain("&c");
+  });
+
   it("returns null for a missing note", async () => {
     mockFetch(404);
     await expect(getNote(42)).resolves.toBeNull();
