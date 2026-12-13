@@ -124,18 +124,6 @@
     @apply text-muted-foreground;
   }
 
-  .new-note {
-    @apply mb-8 grid gap-1.5;
-  }
-
-  .search {
-    @apply mb-4 flex flex-wrap items-center gap-1.5;
-  }
-
-  .search input {
-    @apply flex-1;
-  }
-
   main input:not([data-slot]),
   main textarea:not([data-slot]) {
     @apply rounded-md border border-input bg-card px-3 py-2;
@@ -147,14 +135,6 @@
 
   main button.danger:not([data-slot]) {
     @apply bg-destructive text-destructive-foreground;
-  }
-
-  .notes {
-    @apply list-disc pl-5;
-  }
-
-  .notes li {
-    @apply my-1;
   }
 
   .note-body {
