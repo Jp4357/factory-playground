@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
+import { Flash } from "@/components/flash";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -37,6 +40,10 @@ export default function RootLayout({
           </div>
         </header>
         <main className="mx-auto max-w-3xl p-6">{children}</main>
+        <Toaster position="bottom-center" />
+        <Suspense fallback={null}>
+          <Flash />
+        </Suspense>
       </body>
     </html>
   );

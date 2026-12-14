@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DeleteNoteButton } from "@/components/delete-note-button";
+import { NoteSkeleton } from "@/components/note-skeletons";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { getNote } from "@/lib/api";
 import { relativeDate } from "@/lib/relative-date";
@@ -42,7 +43,7 @@ export default function NotePage({ params }: { params: Promise<{ id: string }> }
       <p className="mb-4">
         <Link href="/">← All notes</Link>
       </p>
-      <Suspense fallback={<p className="muted">Loading note…</p>}>
+      <Suspense fallback={<NoteSkeleton />}>
         <NoteView params={params} />
       </Suspense>
     </>

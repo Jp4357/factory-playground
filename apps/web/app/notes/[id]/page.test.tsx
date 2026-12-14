@@ -1,6 +1,7 @@
-import { screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notFound } from "next/navigation";
+import { Children, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getNote, type Note } from "@/lib/api";
 import { deleteNoteAction } from "@/app/actions";
@@ -76,5 +77,16 @@ describe("note page", () => {
     vi.mocked(getNote).mockResolvedValue(null);
     await expect(renderNotePage("99")).rejects.toThrow("NOT_FOUND");
     expect(getNote).toHaveBeenCalledWith(99);
+  });
+
+  it("shows a skeleton card while the note loads", () => {
+    const page = NotePage({ params: Promise.resolve({ id: "3" }) });
+    const suspense = Children.toArray(page.props.children).find(
+      (child) => isValidElement(child) && child.type === Suspense,
+    ) as ReactElement<{ fallback: ReactNode }>;
+    render(<>{suspense.props.fallback}</>);
+    expect(screen.getByRole("status", { name: "Loading note" })).toHaveTextContent(
+      "Loading note…",
+    );
   });
 });

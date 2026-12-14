@@ -1,5 +1,6 @@
-import { screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Children, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listNotes, type Note } from "@/lib/api";
 import { createNoteAction } from "@/app/actions";
@@ -14,6 +15,13 @@ const eggs: Note = { id: 7, title: "Eggs", body: "", created_at: "2026-12-02T09:
 
 function renderHome(q?: string) {
   return renderServer(Home({ searchParams: Promise.resolve(q === undefined ? {} : { q }) }));
+}
+
+// What each <Suspense> on the page shows while its data loads.
+function loadingFallbacks(page: ReactElement<{ children: ReactNode }>): ReactNode[] {
+  return Children.toArray(page.props.children)
+    .filter((child) => isValidElement(child) && child.type === Suspense)
+    .map((child) => (child as ReactElement<{ fallback: ReactNode }>).props.fallback);
 }
 
 beforeEach(() => {
@@ -86,5 +94,24 @@ describe("home page", () => {
     expect(screen.getByText(/No matching notes for “cheese”/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", "/");
     expect(screen.queryByText(/No notes yet/)).not.toBeInTheDocument();
+  });
+
+  it("shows skeleton cards while the notes load", () => {
+    const page = Home({ searchParams: Promise.resolve({}) });
+    const notesFallback = loadingFallbacks(page).at(-1);
+    render(<>{notesFallback}</>);
+    expect(screen.getByRole("status", { name: "Loading notes" })).toHaveTextContent(
+      "Loading notes…",
+    );
+  });
+
+  it("names the empty and no-results states with a heading", async () => {
+    const { unmount } = await renderHome();
+    expect(screen.getByRole("heading", { name: "No notes yet" })).toBeInTheDocument();
+    unmount();
+    await renderHome("cheese");
+    expect(
+      screen.getByRole("heading", { name: "No matching notes for “cheese”" }),
+    ).toBeInTheDocument();
   });
 });

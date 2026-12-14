@@ -2,8 +2,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { NoteCard } from "@/components/note-card";
 import { NoteCount } from "@/components/note-count";
+import { NoteListSkeleton } from "@/components/note-skeletons";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { listNotes } from "@/lib/api";
@@ -82,12 +89,31 @@ async function NotesList({ searchParams }: { searchParams: SearchParams }) {
   if (notes.length === 0) {
     if (q) {
       return (
-        <p className="muted">
-          No matching notes for “{q}”. <Link href="/">Clear search</Link>
-        </p>
+        <Card className="gap-4 border-dashed text-center">
+          <CardHeader>
+            <CardTitle className="leading-snug wrap-anywhere">
+              <h2>No matching notes for “{q}”</h2>
+            </CardTitle>
+            <CardDescription>Try another word, or see all your notes.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" className={TAP_TARGET}>
+              <Link href="/">Clear search</Link>
+            </Button>
+          </CardContent>
+        </Card>
       );
     }
-    return <p className="muted">No notes yet. Write your first one above.</p>;
+    return (
+      <Card className="border-dashed text-center">
+        <CardHeader>
+          <CardTitle>
+            <h2>No notes yet</h2>
+          </CardTitle>
+          <CardDescription>Write your first one above.</CardDescription>
+        </CardHeader>
+      </Card>
+    );
   }
   const now = new Date();
   return (
@@ -112,7 +138,7 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
       <Suspense fallback={<SearchFormFields />}>
         <SearchForm searchParams={searchParams} />
       </Suspense>
-      <Suspense fallback={<p className="muted">Loading notes…</p>}>
+      <Suspense fallback={<NoteListSkeleton />}>
         <NotesList searchParams={searchParams} />
       </Suspense>
     </>
