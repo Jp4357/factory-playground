@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notFound } from "next/navigation";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getNote, type Note } from "@/lib/api";
 import { deleteNoteAction } from "@/app/actions";
 import { renderServer } from "@/test/render-server";
@@ -25,15 +25,22 @@ beforeEach(() => {
   vi.mocked(getNote).mockReset().mockResolvedValue(milk);
   vi.mocked(deleteNoteAction).mockReset();
   vi.mocked(notFound).mockClear();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T09:30:00Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("note page", () => {
-  it("shows the note's title, created date and body", async () => {
+  it("shows the note's title, when it was written and its body", async () => {
     await renderNotePage("3");
     expect(getNote).toHaveBeenCalledWith(3);
     expect(screen.getByRole("heading", { level: 1, name: "Milk" })).toBeInTheDocument();
-    const created = new Date(milk.created_at).toLocaleString("en-GB");
-    expect(screen.getByText(`Created ${created}`)).toBeInTheDocument();
+    const created = screen.getByText("2 days ago");
+    expect(created.tagName).toBe("TIME");
+    expect(created).toHaveAttribute("dateTime", milk.created_at);
     expect(screen.getByText("2 litres")).toBeInTheDocument();
     expect(screen.queryByText("(no text)")).not.toBeInTheDocument();
   });
@@ -44,11 +51,19 @@ describe("note page", () => {
     expect(screen.getByText("(no text)")).toBeInTheDocument();
   });
 
-  it("deletes the note through the delete action", async () => {
+  it("deletes the note through the delete action once confirmed", async () => {
     await renderNotePage("3");
-    await userEvent.setup().click(screen.getByRole("button", { name: "Delete note" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+    expect(deleteNoteAction).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(deleteNoteAction).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(deleteNoteAction).mock.calls[0][0]).toBe(3);
+    expect(deleteNoteAction).toHaveBeenCalledWith(3);
+  });
+
+  it("links back to all notes", async () => {
+    await renderNotePage("3");
+    expect(screen.getByRole("link", { name: "← All notes" })).toHaveAttribute("href", "/");
   });
 
   it.each(["abc", "0", "-1", "1.5"])("is not found for the id %s", async (id) => {

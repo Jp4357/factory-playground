@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { DeleteNoteButton } from "@/components/delete-note-button";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { getNote } from "@/lib/api";
-import { deleteNoteAction } from "../../actions";
+import { relativeDate } from "@/lib/relative-date";
 
 async function NoteView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -15,23 +17,29 @@ async function NoteView({ params }: { params: Promise<{ id: string }> }) {
     notFound();
   }
   return (
-    <article>
-      <h1>{note.title}</h1>
-      <p className="muted">Created {new Date(note.created_at).toLocaleString("en-GB")}</p>
-      <p className="note-body">{note.body || <span className="muted">(no text)</span>}</p>
-      <form action={deleteNoteAction.bind(null, note.id)}>
-        <button type="submit" className="danger">
-          Delete note
-        </button>
-      </form>
-    </article>
+    <Card>
+      <CardHeader>
+        <h1 className="mb-0 wrap-anywhere">{note.title}</h1>
+        <time dateTime={note.created_at} className="font-mono text-xs text-muted-foreground">
+          {relativeDate(note.created_at)}
+        </time>
+      </CardHeader>
+      <CardContent>
+        <p className="note-body break-words">
+          {note.body || <span className="muted">(no text)</span>}
+        </p>
+      </CardContent>
+      <CardFooter className="border-t pt-6">
+        <DeleteNoteButton noteId={note.id} title={note.title} />
+      </CardFooter>
+    </Card>
   );
 }
 
 export default function NotePage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
-      <p>
+      <p className="mb-4">
         <Link href="/">← All notes</Link>
       </p>
       <Suspense fallback={<p className="muted">Loading note…</p>}>
