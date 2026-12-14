@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 export type Theme = "light" | "dark";
 
 const STORAGE_KEY = "theme";
@@ -8,7 +10,7 @@ const STORAGE_KEY = "theme";
  */
 export const themeScript = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
 
-export function pageTheme(): Theme {
+function pageTheme(): Theme {
   return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
 
@@ -22,8 +24,13 @@ export function saveTheme(theme: Theme) {
 }
 
 /** Calls back whenever the page's theme changes, whoever changed it. */
-export function subscribeToTheme(onChange: () => void) {
+function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
   return () => observer.disconnect();
+}
+
+/** The page's current theme; null while the server renders, which can't know it. */
+export function useTheme(): Theme | null {
+  return useSyncExternalStore(subscribeToTheme, pageTheme, () => null);
 }

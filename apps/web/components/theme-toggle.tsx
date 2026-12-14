@@ -1,13 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { pageTheme, saveTheme, subscribeToTheme, type Theme } from "@/lib/theme";
-
-/** The page's current theme; null while the server renders, which can't know it. */
-export function useTheme(): Theme | null {
-  return useSyncExternalStore(subscribeToTheme, pageTheme, () => null);
-}
+import { saveTheme, useTheme } from "@/lib/theme";
 
 export function ThemeToggle() {
   const theme = useTheme();

@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
-import { useTheme } from "@/components/theme-toggle";
+import { useTheme } from "@/lib/theme";
 
 // The toaster follows the page's theme, which the header toggle controls.
 function Toaster(props: ToasterProps) {
