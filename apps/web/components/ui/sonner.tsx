@@ -2,12 +2,14 @@
 
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useTheme } from "@/components/theme-toggle";
 
-// No theme toggle: the toaster follows the operating system, like the rest of the app.
+// The toaster follows the page's theme, which the header toggle controls.
 function Toaster(props: ToasterProps) {
+  const theme = useTheme();
   return (
     <Sonner
-      theme="system"
+      theme={theme ?? "system"}
       className="toaster group"
       style={
         {

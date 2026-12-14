@@ -3,7 +3,8 @@
 
 /*
  * Design tokens. Indigo is the only accent colour; everything else is neutral.
- * Dark mode follows the operating system through prefers-color-scheme.
+ * Dark mode is data-theme="dark" on <html>, set by the theme script in the root
+ * layout (the saved choice, else the operating system) and by the header toggle.
  */
 :root {
   --radius: 0.5rem;
@@ -29,28 +30,27 @@
   --ring: oklch(0.511 0.262 276.966);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.673 0.182 276.935); /* indigo-400 */
-    --primary-foreground: oklch(0.145 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.72 0 0);
-    --accent: oklch(0.257 0.09 281.288); /* indigo-950 */
-    --accent-foreground: oklch(0.87 0.065 274.039); /* indigo-200 */
-    --destructive: oklch(0.704 0.191 22.216); /* red-400 */
-    --destructive-foreground: oklch(0.145 0 0);
-    --border: oklch(1 0 0 / 12%);
-    --input: oklch(1 0 0 / 18%);
-    --ring: oklch(0.673 0.182 276.935);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.673 0.182 276.935); /* indigo-400 */
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --accent: oklch(0.257 0.09 281.288); /* indigo-950 */
+  --accent-foreground: oklch(0.87 0.065 274.039); /* indigo-200 */
+  --destructive: oklch(0.704 0.191 22.216); /* red-400 */
+  --destructive-foreground: oklch(0.145 0 0);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.673 0.182 276.935);
 }
 
 @theme inline {
@@ -86,7 +86,7 @@
 
 @layer base {
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
   }
 
   * {
