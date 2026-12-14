@@ -1,8 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { applyTheme, pageTheme, saveTheme, savedTheme, subscribeToTheme, type Theme } from "@/lib/theme";
+import { pageTheme, saveTheme, subscribeToTheme, type Theme } from "@/lib/theme";
 
 /** The page's current theme; null while the server renders, which can't know it. */
 export function useTheme(): Theme | null {
@@ -11,12 +11,6 @@ export function useTheme(): Theme | null {
 
 export function ThemeToggle() {
   const theme = useTheme();
-
-  // In development React's remount clears the attribute the head script set; put it back.
-  useLayoutEffect(() => {
-    const saved = savedTheme();
-    if (saved) applyTheme(saved);
-  }, []);
 
   const next = theme === "dark" ? "light" : "dark";
   const label = `Switch to ${next} mode`;

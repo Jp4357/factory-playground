@@ -36,13 +36,6 @@ describe("ThemeToggle", () => {
     expect(html).toHaveAttribute("data-theme", "light");
     expect(localStorage.getItem("theme")).toBe("light");
   });
-
-  it("puts a saved choice back on the page when it mounts", () => {
-    localStorage.setItem("theme", "dark");
-    render(<ThemeToggle />);
-    expect(html).toHaveAttribute("data-theme", "dark");
-    expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeInTheDocument();
-  });
 });
 
 describe("themeScript", () => {
