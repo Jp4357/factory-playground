@@ -100,6 +100,21 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}
         run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/review/review.ts
 
+      - name: Find the ticket for the token count
+        id: ticket
+        if: always()
+        run: |
+          issue=$(grep -oiE '(closes|fixes|resolves) #[0-9]+' /tmp/pr-body.md 2>/dev/null \
+            | head -n1 | grep -oE '[0-9]+' || true)
+          echo "issue=$issue" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/agent-usage
+        if: always() && hashFiles('.github/actions/agent-usage/action.yml') != ''
+        with:
+          stage: review
+          issues: ${{ steps.ticket.outputs.issue }}
+          pr: ${{ env.PR_NUMBER }}
+
       - name: Check the review's commits
         run: |
           set -euo pipefail
@@ -181,6 +196,11 @@ jobs:
             echo ""
             echo "Reviewed by the review workflow — [logs](${RUN_URL}). This run"
             echo "saw the diff, the standards and the ticket, and nothing else."
+            if [ -s "$RUNNER_TEMP/usage-line.md" ]; then
+              echo ""
+              cat "$RUNNER_TEMP/usage-line.md"
+              echo ""
+            fi
           } >> /tmp/review-verdict.md
           shopt -s nullglob
           attach=()

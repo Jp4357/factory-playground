@@ -1,0 +1,46 @@
+name: Count the agent's tokens
+description: >-
+  Totals the tokens this job's agent runs spent, from the Claude Code session
+  files on the runner. Writes a table to the run summary, a line to
+  $RUNNER_TEMP/usage-line.md for the status comment, and keeps usage.json as a
+  factory-usage-* artifact for `npm run usage --prefix .sandcastle`.
+  Call it with `if: always()` right after the agent step. It never fails the job.
+
+inputs:
+  stage:
+    description: explore, implement, review or decompose
+    required: true
+  issues:
+    description: Issue numbers this run worked on, comma-separated
+    required: false
+    default: ""
+  pr:
+    description: Pull request number, for a review
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Count the tokens
+      shell: bash
+      env:
+        OUTPUT_DIR: ${{ runner.temp }}
+        FACTORY_STAGE: ${{ inputs.stage }}
+        FACTORY_ISSUES: ${{ inputs.issues }}
+        FACTORY_PR: ${{ inputs.pr }}
+        RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        if [ -x .sandcastle/node_modules/.bin/tsx ]; then
+          .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/usage/report.ts || true
+        else
+          echo "The agent tools were never installed, so there is nothing to count."
+        fi
+
+    - name: Keep the count
+      uses: actions/upload-artifact@v7
+      with:
+        name: factory-usage-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/usage.json
+        if-no-files-found: ignore
+        retention-days: 90

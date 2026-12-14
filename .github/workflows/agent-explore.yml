@@ -89,6 +89,12 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}
         run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/explore.ts
 
+      - uses: ./.github/actions/agent-usage
+        if: always() && hashFiles('.github/actions/agent-usage/action.yml') != '' && steps.batch.outputs.numbers != '[]' && steps.batch.outputs.numbers != ''
+        with:
+          stage: explore
+          issues: ${{ steps.batch.outputs.numbers }}
+
       - name: Hand the plan to the apply job
         id: plan
         if: steps.batch.outputs.numbers != '[]'
