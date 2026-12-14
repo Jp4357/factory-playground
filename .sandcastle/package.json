@@ -5,7 +5,8 @@
   "description": "The software factory's agents: Sandcastle scripts the .github/workflows/agent-*.yml workflows run.",
   "scripts": {
     "typecheck": "tsc -p agent-workflows",
-    "test": "vitest run --root agent-workflows"
+    "test": "vitest run --root agent-workflows",
+    "usage": "tsx agent-workflows/usage/rollup.ts"
   },
   "dependencies": {
     "@ai-hero/sandcastle": "^0.19.0",

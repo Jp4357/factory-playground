@@ -59,6 +59,31 @@ to the PR for another review pass with your comment in mind.
   an agent makes. Use it yourself with `git config core.hooksPath .githooks`.
 - `docs/agents/browser.md`: how an agent drives the app for screenshots.
 
+## What it spends
+
+Every agent job ends with `.github/actions/agent-usage`, which totals the
+tokens the job spent from the Claude Code session files on the runner (work
+run, follow-ups, retries and subagents, whether the job passed or not):
+
+- a table on the run's summary page, per model;
+- one line in the implementer's comment and the review verdict, e.g.
+  `Tokens: 4.1M in (96% from cache), 38k out, 112 model calls, about $2.10 at API prices.`;
+- a `factory-usage-<stage>-<run>` artifact with `usage.json`, kept 90 days.
+
+To see the totals by stage and by issue, and what one built ticket costs on
+average:
+
+```bash
+npm run usage --prefix .sandcastle                     # needs gh, signed in
+npm run usage --prefix .sandcastle -- --since 2026-12-01 --json
+```
+
+The dollar figure is the API list price of those tokens
+(`.sandcastle/agent-workflows/usage/usage.ts`). With `CLAUDE_CODE_OAUTH_TOKEN`
+nothing is billed per token: the same tokens count against the subscription's
+usage limits. Use the figure to compare runs, and to see what the factory would
+cost on an API key.
+
 ## Safety
 
 - The agent steps hold no GitHub token. The checkout keeps none, and the token

@@ -118,6 +118,12 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement/implement.ts
 
+      - uses: ./.github/actions/agent-usage
+        if: always() && hashFiles('.github/actions/agent-usage/action.yml') != ''
+        with:
+          stage: implement
+          issues: ${{ env.ISSUE_NUMBER }}
+
       - name: Check the agent's commits
         # No commit means no pull request: the run goes red, not green-and-empty.
         env:
@@ -222,8 +228,9 @@ jobs:
               retry=" Re-add \`agent:implement\` to retry."
             fi
           fi
+          usage="$(cat "$RUNNER_TEMP/usage-line.md" 2>/dev/null || true)"
           gh issue comment "$ISSUE_NUMBER" --body \
-            "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
+            "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry}${usage:+ ${usage}} <!-- factory:status -->"
 
       - name: Always remove in-progress
         if: always()

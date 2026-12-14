@@ -159,6 +159,12 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}
         run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement-spec/decompose.ts
 
+      - uses: ./.github/actions/agent-usage
+        if: always() && hashFiles('.github/actions/agent-usage/action.yml') != ''
+        with:
+          stage: decompose
+          issues: ${{ env.SPEC }}
+
       - name: Write the queue as issues
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
