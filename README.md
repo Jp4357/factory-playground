@@ -16,7 +16,9 @@ factory turns them into reviewed pull requests.
   the notes as cards (title, preview, relative date), newest first.
 - Opening a note shows it in a card. Deleting it asks for confirmation first.
 - Adding or deleting a note shows a toast.
-- Loading, empty, no-results and error states each have their own screen.
+- While notes load, placeholder cards show in their place. With no notes, or
+  no notes matching the search, the list says so. If the API does not answer,
+  an error page offers to try again.
 - A toggle in the header switches between light and dark mode. The choice is
   saved in the browser; until you pick one, the OS setting is used.
 
